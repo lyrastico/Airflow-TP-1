@@ -1,0 +1,183 @@
+# Pipeline Énergie & Météo avec Apache Airflow
+
+Projet réalisé dans le cadre d’un TP de Data Engineering sur Apache Airflow.
+
+## Description
+
+Ce projet met en place un pipeline orchestré avec Apache Airflow afin de croiser :
+
+- des données météo issues de l’API Open-Meteo
+- des données de production électrique issues de l’API éCO2mix
+
+L’objectif est d’analyser la corrélation entre les conditions météo et la production d’énergie renouvelable en France, puis de générer un rapport JSON quotidien exploitable par les équipes métier.
+
+Le pipeline est exécuté localement avec Docker Compose et Airflow 2.8.
+
+## Objectifs du projet
+
+- vérifier la disponibilité des APIs avant exécution
+- collecter les données météo de plusieurs régions françaises
+- collecter les données de production solaire et éolienne
+- analyser les écarts entre météo et production
+- détecter d’éventuelles anomalies
+- générer un rapport JSON final
+
+## Technologies utilisées
+
+- Python
+- Apache Airflow 2.8
+- Docker
+- Docker Compose
+- PostgreSQL
+- API Open-Meteo
+- API éCO2mix / OpenDataSoft
+
+## Structure du projet
+
+airflow-energie/
+├── docker-compose.yaml
+├── .env
+├── dags/
+│   └── energie_meteo_dag.py
+├── logs/
+├── plugins/
+└── REPONSES.md
+
+## Fonctionnement du DAG
+
+Le DAG principal s’appelle :
+
+energie_meteo_dag
+
+Il contient 5 tâches :
+
+1. verifier_apis
+   Vérifie que les APIs Open-Meteo et éCO2mix sont accessibles.
+
+2. collecter_meteo_regions
+   Récupère l’ensoleillement et la vitesse maximale du vent pour plusieurs régions.
+
+3. collecter_production_electrique
+   Récupère la production solaire et éolienne par région depuis éCO2mix.
+
+4. analyser_correlation
+   Compare les données météo et énergétiques afin de détecter des alertes.
+
+5. generer_rapport_energie
+   Génère un rapport JSON et affiche un tableau récapitulatif dans les logs Airflow.
+
+## Règles métier implémentées
+
+- si ensoleillement > 6h et production solaire <= 1000 MW :
+  ALERTE SOLAIRE
+
+- si vent > 30 km/h et production éolienne <= 2000 MW :
+  ALERTE ÉOLIEN
+
+- bonus :
+  si production solaire > 0 alors que l’ensoleillement est nul :
+  anomalie de données
+
+## APIs utilisées
+
+### Open-Meteo
+API météo gratuite utilisée pour récupérer :
+- sunshine_duration
+- wind_speed_10m_max
+
+### éCO2mix
+API open data utilisée pour récupérer :
+- production solaire
+- production éolienne
+- données par région
+
+## Lancement du projet
+
+### 1. Cloner le dépôt
+
+git clone <url-du-repo>
+cd airflow-energie
+
+### 2. Créer l’arborescence si besoin
+
+mkdir -p dags logs plugins
+
+### 3. Créer le fichier .env
+
+Contenu :
+
+AIRFLOW_UID=50000
+AIRFLOW_GID=0
+
+### 4. Initialiser Airflow
+
+docker compose up airflow-init
+
+### 5. Démarrer les services
+
+docker compose up -d
+
+### 6. Vérifier les conteneurs
+
+docker compose ps
+
+### 7. Accéder à l’interface Airflow
+
+URL :
+http://localhost:8080
+
+Identifiants :
+admin / admin
+
+## Exécution du DAG
+
+- ouvrir l’interface Airflow
+- activer le DAG energie_meteo_dag
+- cliquer sur "Trigger DAG"
+- suivre l’exécution des tâches dans les vues Grid ou Graph
+
+## Rapport généré
+
+Le pipeline génère un fichier JSON dans le conteneur Airflow :
+
+/tmp/rapport_energie_<YYYY-MM-DD>.json
+
+Pour l’afficher :
+
+docker compose exec airflow-scheduler cat /tmp/rapport_energie_$(date +%Y-%m-%d).json
+
+## Résultats attendus
+
+Après une exécution réussie :
+
+- le DAG apparaît en succès dans Airflow
+- les 5 tâches passent au vert
+- les XCom contiennent les données intermédiaires
+- les logs de generer_rapport_energie affichent le tableau récapitulatif
+- le rapport JSON est bien créé dans /tmp
+
+## Exemple de rapport généré
+
+Exemple de fichier produit par le pipeline :
+
+/tmp/rapport_energie_2026-04-09.json
+
+Extrait :
+{
+  "date": "2026-04-09",
+  "source": "RTE eCO2mix + Open-Meteo",
+  "pipeline": "energie_meteo_dag",
+  "resume": {
+    "nb_regions_analysees": 5,
+    "nb_alertes": 5
+  }
+}
+
+## Auteur
+
+Louis Barthes
+
+## Contexte pédagogique
+
+Projet réalisé dans le cadre d’une formation Data Engineering.
+Le thème du TP porte sur la corrélation entre météo et production d’énergie renouvelable en France via Apache Airflow.
